@@ -1,0 +1,188 @@
+from pathlib import Path
+import zipfile
+
+root = Path("/mnt/data/QUICK_FIX_Android_Starter")
+(root / "lib").mkdir(parents=True, exist_ok=True)
+(root / ".github" / "workflows").mkdir(parents=True, exist_ok=True)
+
+files = {
+    "pubspec.yaml": """name: quick_fix
+description: QUICK FIX Engineering Android starter app
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.3.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  shared_preferences: ^2.2.3
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+
+flutter:
+  uses-material-design: true
+""",
+    "lib/main.dart": """import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+void main() => runApp(const QuickFixApp());
+
+class QuickFixApp extends StatelessWidget {
+  const QuickFixApp({super.key});
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+    title: 'QUICK FIX',
+    debugShowCheckedModeBanner: false,
+    theme: ThemeData(colorSchemeSeed: Colors.blue, useMaterial3: true),
+    home: const LoginPage(),
+  );
+}
+
+class LoginPage extends StatefulWidget {
+  const LoginPage({super.key});
+  @override
+  State<LoginPage> createState() => _LoginPageState();
+}
+
+class _LoginPageState extends State<LoginPage> {
+  final user = TextEditingController();
+  final pass = TextEditingController();
+  String error = '';
+
+  void login() {
+    if (user.text.trim().isEmpty || pass.text.isEmpty) {
+      setState(() => error = 'Username ও Password লিখুন');
+      return;
+    }
+    if (user.text.trim() == 'admin' && pass.text == 'CHANGE-ME') {
+      Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const HomePage(isAdmin: true)));
+    } else {
+      Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const HomePage(isAdmin: false)));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('QUICK FIX ENGINEERING')),
+    body: Padding(
+      padding: const EdgeInsets.all(24),
+      child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+        const Icon(Icons.engineering, size: 72),
+        const Text('Maintenance Management', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+        const SizedBox(height: 24),
+        TextField(controller: user, decoration: const InputDecoration(labelText: 'Username', border: OutlineInputBorder())),
+        const SizedBox(height: 12),
+        TextField(controller: pass, obscureText: true, decoration: const InputDecoration(labelText: 'Password', border: OutlineInputBorder())),
+        const SizedBox(height: 12),
+        if (error.isNotEmpty) Text(error, style: const TextStyle(color: Colors.red)),
+        SizedBox(width: double.infinity, child: FilledButton(onPressed: login, child: const Text('Login'))),
+        const SizedBox(height: 8),
+        const Text('DEMO ONLY — বাস্তব কর্মস্থলের তথ্য ব্যবহার করবেন না।', textAlign: TextAlign.center),
+      ]),
+    ),
+  );
+}
+
+class HomePage extends StatefulWidget {
+  final bool isAdmin;
+  const HomePage({super.key, required this.isAdmin});
+  @override
+  State<HomePage> createState() => _HomePageState();
+}
+
+class _HomePageState extends State<HomePage> {
+  final report = TextEditingController();
+  List<String> reports = [];
+
+  @override
+  void initState() { super.initState(); load(); }
+  Future<void> load() async {
+    final p = await SharedPreferences.getInstance();
+    setState(() => reports = p.getStringList('reports') ?? []);
+  }
+  Future<void> add() async {
+    if (report.text.trim().isEmpty) return;
+    final p = await SharedPreferences.getInstance();
+    reports = [...reports, report.text.trim()];
+    await p.setStringList('reports', reports);
+    report.clear();
+    setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: Text(widget.isAdmin ? 'QUICK FIX — Admin' : 'QUICK FIX — Technician')),
+    body: ListView(padding: const EdgeInsets.all(16), children: [
+      Text(widget.isAdmin ? 'Admin Dashboard' : 'Technician Dashboard', style: Theme.of(context).textTheme.headlineSmall),
+      const SizedBox(height: 16),
+      const Text('Maintenance Report / মেইনটেন্যান্স রিপোর্ট'),
+      TextField(controller: report, maxLines: 3, decoration: const InputDecoration(hintText: 'কাজের বিবরণ লিখুন', border: OutlineInputBorder())),
+      const SizedBox(height: 8),
+      FilledButton(onPressed: add, child: const Text('Save Report')),
+      const Divider(height: 32),
+      const Text('Saved reports'),
+      ...reports.map((r) => Card(child: ListTile(leading: const Icon(Icons.build), title: Text(r)))),
+      const SizedBox(height: 20),
+      const Text('এটি শুধু starter/demo। এখানে real login, ১০ জনের account control, cloud database, approval ও online/offline sync নেই।'),
+    ]),
+  );
+}
+""",
+    ".github/workflows/android.yml": """name: Build Android APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - run: flutter pub get
+      - run: flutter build apk --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: quick-fix-release-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+""",
+    "README.md": """# QUICK FIX Android Starter
+
+This is a basic Flutter starter project with a demo login screen and local report list.
+
+## Build APK using GitHub Actions
+1. Create a GitHub repository named QUICK-FIX-APP.
+2. Upload all files and folders from this project to the repository root.
+3. Commit to the `main` branch.
+4. Open the repository's Actions tab and select `Build Android APK`.
+5. When the workflow finishes, open the run and download the `quick-fix-release-apk` artifact.
+
+## Demo login
+- Admin username: `admin`
+- Admin password: `CHANGE-ME`
+
+Any other non-empty username/password opens the technician demo screen.
+
+## Important limitations
+This is NOT a production app. Login is only a demo and is not secure. There are no real user accounts, role permissions, cloud database, admin account management, report approval, or online/offline synchronization. Reports are stored only on the device. Do not use real workplace or confidential data. A production release needs secure authentication, database rules, backups, sync logic, and testing.
+"""
+}
+
+for name, content in files.items():
+    (root / name).write_text(content, encoding="utf-8")
+
+zip_path = Path("/mnt/data/QUICK_FIX_Android_Starter.zip")
+with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as z:
+    for p in root.rglob("*"):
+        if p.is_file():
+            z.write(p, p.relative_to(root.parent))
+
+print(f"তৈরি হয়েছে: {zip_path.name} ({zip_path.stat().st_size} bytes)")
